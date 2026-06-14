@@ -1,0 +1,10 @@
+train:
+  - _target_: src.metrics.PSNRMetric
+    device: ${trainer.device}
+    data_range: 1.0
+    name: "TRAIN_PSNR"
+inference:
+  - _target_: src.metrics.PSNRMetric
+    device: ${trainer.device}
+    data_range: 1.0
+    name: "PSNR"

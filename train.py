@@ -1,3 +1,4 @@
+import logging
 import warnings
 
 import hydra
@@ -10,6 +11,7 @@ from src.trainer import Trainer
 from src.utils.init_utils import set_random_seed, setup_saving_and_logging
 
 warnings.filterwarnings("ignore", category=UserWarning)
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 @hydra.main(version_base=None, config_path="src/configs", config_name="baseline")

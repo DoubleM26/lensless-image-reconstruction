@@ -14,7 +14,7 @@ warnings.filterwarnings("ignore", category=UserWarning)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
-@hydra.main(version_base=None, config_path="src/configs", config_name="baseline")
+@hydra.main(version_base=None, config_path="src/configs", config_name="admm100")
 def main(config):
     """
     Main script for training. Instantiates the model, optimizer, scheduler,
@@ -48,9 +48,18 @@ def main(config):
     metrics = instantiate(config.metrics)
 
     # build optimizer, learning rate scheduler
-    trainable_params = filter(lambda p: p.requires_grad, model.parameters())
-    optimizer = instantiate(config.optimizer, params=trainable_params)
-    lr_scheduler = instantiate(config.lr_scheduler, optimizer=optimizer)
+    trainable_params = [p for p in model.parameters() if p.requires_grad]
+
+    if len(trainable_params) > 0 and config.optimizer is not None:
+        optimizer = instantiate(config.optimizer, params=trainable_params)
+    else:
+        optimizer = None
+        logger.info("Trainable params is empty")
+
+    if optimizer is not None and config.lr_scheduler is not None:
+        lr_scheduler = instantiate(config.lr_scheduler, optimizer=optimizer)
+    else:
+        lr_scheduler = None
 
     # epoch_len = number of iterations for iteration-based training
     # epoch_len = None or len(dataloader) for epoch-based training

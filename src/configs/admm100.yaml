@@ -1,0 +1,26 @@
+defaults:
+  - model: admm
+  - writer: cometml
+  - metrics: baseline
+  - datasets: digicam
+  - dataloader: example
+  - transforms: empty
+  - _self_
+optimizer: null
+lr_scheduler: null
+loss_function:
+  _target_: src.loss.Loss
+trainer:
+  log_step: 1
+  n_epochs: 1
+  epoch_len: 10
+  device_tensors: [ "lensless", "lensed", "lensed_roi", "psf" ]
+  resume_from: null
+  device: cpu
+  override: True
+  monitor: "off"
+  save_period: 1
+  early_stop: ${trainer.n_epochs}
+  save_dir: "saved"
+  seed: 1
+  eval_only: true

@@ -72,19 +72,30 @@ class BaseTrainer:
         self.lr_scheduler = lr_scheduler
         self.batch_transforms = batch_transforms
 
-        # define dataloaders
-        self.train_dataloader = dataloaders["train"]
-        if epoch_len is None:
-            # epoch-based training
-            self.epoch_len = len(self.train_dataloader)
-        else:
-            # iteration-based training
-            self.train_dataloader = inf_loop(self.train_dataloader)
-            self.epoch_len = epoch_len
+        self.eval_only = self.cfg_trainer.get("eval_only", False)
 
-        self.evaluation_dataloaders = {
-            k: v for k, v in dataloaders.items() if k != "train"
-        }
+        if self.eval_only:
+            self.train_dataloader = None
+            self.epoch_len = epoch_len or 1
+            self.evaluation_dataloaders = {
+                k: v for k, v in dataloaders.items() if k != "train"
+            }
+            if len(self.evaluation_dataloaders) == 0:
+                self.evaluation_dataloaders = dataloaders
+        else:
+            # define dataloaders
+            self.train_dataloader = dataloaders["train"]
+            if epoch_len is None:
+                # epoch-based training
+                self.epoch_len = len(self.train_dataloader)
+            else:
+                # iteration-based training
+                self.train_dataloader = inf_loop(self.train_dataloader)
+                self.epoch_len = epoch_len
+
+            self.evaluation_dataloaders = {
+                k: v for k, v in dataloaders.items() if k != "train"
+            }
 
         # define epochs
         self._last_epoch = 0  # required for saving on interruption
@@ -142,10 +153,23 @@ class BaseTrainer:
         if config.trainer.get("from_pretrained") is not None:
             self._from_pretrained(config.trainer.get("from_pretrained"))
 
+    def _evaluation(self):
+        logs = {"epoch": 0}
+        for part, dataloader in self.evaluation_dataloaders.items():
+            val_logs = self._evaluation_epoch(0, part, dataloader)
+            logs.update(**{f"{part}_{name}": value for name, value in val_logs.items()})
+
+        for key, value in logs.items():
+            self.logger.info(f"    {key:15s}: {value}")
+
+        return logs
+
     def train(self):
         """
         Wrapper around training process to save model on keyboard interrupt.
         """
+        if self.eval_only:
+            return self._evaluation()
         try:
             self._train_process()
         except KeyboardInterrupt as e:
@@ -228,9 +252,10 @@ class BaseTrainer:
                         epoch, self._progress(batch_idx), batch["loss"].item()
                     )
                 )
-                self.writer.add_scalar(
-                    "learning rate", self.lr_scheduler.get_last_lr()[0]
-                )
+                if self.lr_scheduler is not None:
+                    self.writer.add_scalar(
+                        "learning rate", self.lr_scheduler.get_last_lr()[0]
+                    )
                 self._log_scalars(self.train_metrics)
                 self._log_batch(batch_idx, batch)
                 # we don't want to reset train metrics at the start of every epoch
@@ -397,6 +422,8 @@ class BaseTrainer:
         if isinstance(parameters, torch.Tensor):
             parameters = [parameters]
         parameters = [p for p in parameters if p.grad is not None]
+        if len(parameters) == 0:
+            return 0
         total_norm = torch.norm(
             torch.stack([torch.norm(p.grad.detach(), norm_type) for p in parameters]),
             norm_type,
@@ -467,8 +494,12 @@ class BaseTrainer:
             "arch": arch,
             "epoch": epoch,
             "state_dict": self.model.state_dict(),
-            "optimizer": self.optimizer.state_dict(),
-            "lr_scheduler": self.lr_scheduler.state_dict(),
+            "optimizer": self.optimizer.state_dict()
+            if self.optimizer is not None
+            else None,
+            "lr_scheduler": self.lr_scheduler.state_dict()
+            if self.lr_scheduler is not None
+            else None,
             "monitor_best": self.mnt_best,
             "config": self.config,
         }

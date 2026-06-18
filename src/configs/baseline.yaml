@@ -28,3 +28,11 @@ trainer:
   early_stop: ${trainer.n_epochs} # epochs for early stopping
   save_dir: "saved"
   seed: 1
+  image_logging:
+    enabled: true
+    train_enabled: false
+    eval_enabled: true
+    train_every_n_steps: 100
+    eval_every_n_epochs: 1
+    max_samples: 4
+    log_full_reconstruction: false

@@ -222,6 +222,7 @@ class BaseTrainer:
                 this epoch.
         """
         self.is_train = True
+        self._current_epoch = epoch
         self.model.train()
         self.train_metrics.reset()
         self.writer.set_step((epoch - 1) * self.epoch_len)
@@ -286,8 +287,10 @@ class BaseTrainer:
             logs (dict): logs that contain the information about evaluation.
         """
         self.is_train = False
+        self._current_epoch = epoch
         self.model.eval()
         self.evaluation_metrics.reset()
+        self.writer.set_step(epoch * self.epoch_len, part)
         with torch.no_grad():
             for batch_idx, batch in tqdm(
                 enumerate(dataloader),
@@ -298,11 +301,8 @@ class BaseTrainer:
                     batch,
                     metrics=self.evaluation_metrics,
                 )
-            self.writer.set_step(epoch * self.epoch_len, part)
+                self._log_batch(batch_idx, batch, part)
             self._log_scalars(self.evaluation_metrics)
-            self._log_batch(
-                batch_idx, batch, part
-            )  # log only the last batch during inference
 
         return self.evaluation_metrics.result()
 

@@ -32,7 +32,8 @@ class Trainer(BaseTrainer):
         metric_funcs = self.metrics["inference"]
         if self.is_train:
             metric_funcs = self.metrics["train"]
-            self.optimizer.zero_grad()
+            if self.optimizer is not None:
+                self.optimizer.zero_grad()
 
         outputs = self.model(**batch)
         batch.update(outputs)
@@ -40,7 +41,7 @@ class Trainer(BaseTrainer):
         all_losses = self.criterion(**batch)
         batch.update(all_losses)
 
-        if self.is_train:
+        if self.is_train and self.optimizer is not None:
             batch["loss"].backward()  # sum of all losses is always called loss
             self._clip_grad_norm()
             self.optimizer.step()
@@ -48,12 +49,69 @@ class Trainer(BaseTrainer):
                 self.lr_scheduler.step()
 
         # update metrics for each loss (in case of multiple losses)
+
+        batch_size = batch["prediction"].shape[0]
         for loss_name in self.config.writer.loss_names:
-            metrics.update(loss_name, batch[loss_name].item())
+            metrics.update(loss_name, batch[loss_name].item(), n=batch_size)
 
         for met in metric_funcs:
-            metrics.update(met.name, met(**batch))
+            metrics.update(met.name, met(**batch), n=batch_size)
         return batch
+
+    def _to_image(self, tensor):
+        tensor = tensor.detach().float().cpu().clamp(0, 1)
+        tensor = tensor.permute(1, 2, 0)
+        return tensor.numpy() * 255
+
+    def _is_log_images(self, batch_idx, mode):
+        if self.writer is None:
+            return False
+
+        image_logging = self.config.trainer.get("image_logging", {})
+        if not image_logging.get("enabled", False):
+            return False
+
+        if mode == "train":
+            if not image_logging.get("train_enabled", False):
+                return False
+            every_n_steps = image_logging.get("train_every_n_steps", self.log_step)
+            return every_n_steps > 0 and batch_idx % every_n_steps == 0
+
+        if not image_logging.get("eval_enabled", True):
+            return False
+        every_n_epochs = image_logging.get("eval_every_n_epochs", 1)
+        return self._current_epoch % every_n_epochs == 0
+
+    def _log_images(self, batch_idx, batch):
+        image_logging = self.config.trainer.get("image_logging", {})
+        max_samples = image_logging.get("max_samples", 1)
+
+        batch_size = batch["prediction"].shape[0]
+        log_full = image_logging.get("log_full_reconstruction", False)
+
+        for i in range(batch_size):
+            ind = batch_idx * batch_size + i
+            if ind >= max_samples:
+                break
+
+            name = f"{ind:03d}"
+            self.writer.add_image(
+                name + "_lensless",
+                self._to_image(batch["lensless"][i]),
+            )
+            self.writer.add_image(
+                name + "_lensed_roi",
+                self._to_image(batch["lensed_roi"][i]),
+            )
+            self.writer.add_image(
+                name + "_prediction_roi",
+                self._to_image(batch["prediction"][i]),
+            )
+            if log_full in batch:
+                self.writer.add_image(
+                    name + "_reconstruction_full",
+                    self._to_image(batch["reconstruction"][i]),
+                )
 
     def _log_batch(self, batch_idx, batch, mode="train"):
         """
@@ -67,13 +125,5 @@ class Trainer(BaseTrainer):
             mode (str): train or inference. Defines which logging
                 rules to apply.
         """
-        # method to log data from you batch
-        # such as audio, text or images, for example
-
-        # logging scheme might be different for different partitions
-        if mode == "train":  # the method is called only every self.log_step steps
-            # Log Stuff
-            pass
-        else:
-            # Log Stuff
-            pass
+        if self._is_log_images(batch_idx, mode):
+            self._log_images(batch_idx, batch)

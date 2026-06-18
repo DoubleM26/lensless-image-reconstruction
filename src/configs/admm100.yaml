@@ -24,3 +24,11 @@ trainer:
   save_dir: "saved"
   seed: 1
   eval_only: true
+  image_logging:
+    enabled: true
+    train_enabled: false
+    eval_enabled: true
+    train_every_n_steps: 100
+    eval_every_n_epochs: 1
+    max_samples: 4
+    log_full_reconstruction: true

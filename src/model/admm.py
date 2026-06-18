@@ -15,6 +15,7 @@ class ADMMBase(nn.Module):
         roi_left,
         roi_height,
         roi_width,
+        clamp_output=True,
     ):
         super().__init__()
         self.iters = iters
@@ -26,6 +27,7 @@ class ADMMBase(nn.Module):
         self.roi_left = roi_left
         self.roi_height = roi_height
         self.roi_width = roi_width
+        self.clamp_output = clamp_output
 
     def get_params(self, i):
         raise NotImplementedError
@@ -125,7 +127,9 @@ class ADMMBase(nn.Module):
             a2_y = a2_y + mu2 * (dy_new - u_y)
             a3 = a3 + mu3 * (x - w)
 
-        reconstruction = self.center_crop(x, lensless.shape[-2:]).clamp(0, 1)
+        reconstruction = self.center_crop(x, lensless.shape[-2:])
+        if self.clamp_output:
+            reconstruction = reconstruction.clamp(0, 1)
         prediction = reconstruction[
             ...,
             self.roi_top : self.roi_top + self.roi_height,
@@ -151,6 +155,7 @@ class ADMM(ADMMBase):
         roi_left,
         roi_height,
         roi_width,
+        clamp_output=True,
     ):
         super().__init__(
             iters=iters,
@@ -160,6 +165,7 @@ class ADMM(ADMMBase):
             roi_left=roi_left,
             roi_height=roi_height,
             roi_width=roi_width,
+            clamp_output=clamp_output,
         )
         self.mu1 = mu1
         self.mu2 = mu2
@@ -184,6 +190,7 @@ class UnrolledADMM(ADMMBase):
         roi_left,
         roi_height,
         roi_width,
+        clamp_output=True,
     ):
         super().__init__(
             iters=iters,
@@ -193,6 +200,7 @@ class UnrolledADMM(ADMMBase):
             roi_left=roi_left,
             roi_height=roi_height,
             roi_width=roi_width,
+            clamp_output=clamp_output,
         )
 
         self.mu1 = nn.Parameter(torch.full((iters,), log(mu1)))

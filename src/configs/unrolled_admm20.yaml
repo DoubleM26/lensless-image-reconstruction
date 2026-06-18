@@ -1,0 +1,48 @@
+defaults:
+  - model: unrolled_admm
+  - writer: cometml
+  - metrics: baseline
+  - datasets: digicam
+  - dataloader: example
+  - transforms: empty
+  - _self_
+
+optimizer:
+  _target_: torch.optim.Adam
+  lr: 1e-3
+
+lr_scheduler:
+  _target_: torch.optim.lr_scheduler.StepLR
+  step_size: ${trainer.epoch_len}
+  gamma: 0.95
+
+loss_function:
+  _target_: src.loss.MSELPIPSLoss
+  lpips_weight: 0.1
+  net_type: vgg
+
+trainer:
+  log_step: 10
+  n_epochs: 5
+  epoch_len: 100
+  device_tensors: [ "lensless", "lensed", "lensed_roi", "psf" ]
+  resume_from: null
+  device: auto
+  override: true
+  monitor: "max test_PSNR"
+  save_period: 1
+  early_stop: 10
+  save_dir: "saved"
+  seed: 1
+  eval_only: false
+  image_logging:
+    enabled: true
+    train_enabled: false
+    eval_enabled: true
+    train_every_n_steps: 100
+    eval_every_n_epochs: 1
+    max_samples: 4
+    log_full_reconstruction: false
+
+writer:
+  loss_names: ["loss", "mse_loss", "lpips_loss"]

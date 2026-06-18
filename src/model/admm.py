@@ -1,16 +1,14 @@
+from math import log
+
 import torch
 from torch import nn
 from torch.nn import functional as F
 
 
-class ADMM(nn.Module):
+class ADMMBase(nn.Module):
     def __init__(
         self,
         iters,
-        mu1,
-        mu2,
-        mu3,
-        tau,
         psf_scale,
         eps,
         roi_top,
@@ -20,10 +18,6 @@ class ADMM(nn.Module):
     ):
         super().__init__()
         self.iters = iters
-        self.mu1 = mu1
-        self.mu2 = mu2
-        self.mu3 = mu3
-        self.tau = tau
 
         self.psf_scale = psf_scale
         self.eps = eps
@@ -32,6 +26,9 @@ class ADMM(nn.Module):
         self.roi_left = roi_left
         self.roi_height = roi_height
         self.roi_width = roi_width
+
+    def get_params(self, i):
+        raise NotImplementedError
 
     def center_padding(self, x, h, w):
         _, _, H, W = x.shape
@@ -93,26 +90,28 @@ class ADMM(nn.Module):
         a2_y = lensless.new_zeros(b.shape)
 
         for i in range(self.iters):
+            mu1, mu2, mu3, tau = self.get_params(i)
+
             dx, dy = self.psi_grads(x)
 
-            u_x = self.shrink(dx + a2_x / self.mu2, self.tau / self.mu2)
-            u_y = self.shrink(dy + a2_y / self.mu2, self.tau / self.mu2)
+            u_x = self.shrink(dx + a2_x / mu2, tau / mu2)
+            u_y = self.shrink(dy + a2_y / mu2, tau / mu2)
 
             Hx = torch.fft.ifft2(torch.fft.fft2(x) * H).real
-            v = (a1 + self.mu1 * Hx + b) / (mask + self.mu1)
+            v = (a1 + mu1 * Hx + b) / (mask + mu1)
 
-            w = torch.relu(a3 / self.mu3 + x)
+            w = torch.relu(a3 / mu3 + x)
 
             r = (
-                self.mu3 * w
+                mu3 * w
                 - a3
-                + self.psi_grads_T(self.mu2 * u_x - a2_x, self.mu2 * u_y - a2_y)
-                + torch.fft.ifft2(torch.fft.fft2(self.mu1 * v - a1) * H.conj()).real
+                + self.psi_grads_T(mu2 * u_x - a2_x, mu2 * u_y - a2_y)
+                + torch.fft.ifft2(torch.fft.fft2(mu1 * v - a1) * H.conj()).real
             )
             denom = (
-                self.mu1 * H.abs() ** 2
-                + self.mu2 * (Dx.abs() ** 2 + Dy.abs() ** 2)
-                + self.mu3
+                mu1 * H.abs() ** 2
+                + mu2 * (Dx.abs() ** 2 + Dy.abs() ** 2)
+                + mu3
                 + self.eps
             )
 
@@ -121,10 +120,10 @@ class ADMM(nn.Module):
             dx_new, dy_new = self.psi_grads(x)
             Hx_new = torch.fft.ifft2(torch.fft.fft2(x) * H).real
 
-            a1 = a1 + self.mu1 * (Hx_new - v)
-            a2_x = a2_x + self.mu2 * (dx_new - u_x)
-            a2_y = a2_y + self.mu2 * (dy_new - u_y)
-            a3 = a3 + self.mu3 * (x - w)
+            a1 = a1 + mu1 * (Hx_new - v)
+            a2_x = a2_x + mu2 * (dx_new - u_x)
+            a2_y = a2_y + mu2 * (dy_new - u_y)
+            a3 = a3 + mu3 * (x - w)
 
         reconstruction = self.center_crop(x, lensless.shape[-2:]).clamp(0, 1)
         prediction = reconstruction[
@@ -136,3 +135,75 @@ class ADMM(nn.Module):
             "prediction": prediction,
             "reconstruction": reconstruction,
         }
+
+
+class ADMM(ADMMBase):
+    def __init__(
+        self,
+        iters,
+        mu1,
+        mu2,
+        mu3,
+        tau,
+        psf_scale,
+        eps,
+        roi_top,
+        roi_left,
+        roi_height,
+        roi_width,
+    ):
+        super().__init__(
+            iters=iters,
+            psf_scale=psf_scale,
+            eps=eps,
+            roi_top=roi_top,
+            roi_left=roi_left,
+            roi_height=roi_height,
+            roi_width=roi_width,
+        )
+        self.mu1 = mu1
+        self.mu2 = mu2
+        self.mu3 = mu3
+        self.tau = tau
+
+    def get_params(self, i):
+        return self.mu1, self.mu2, self.mu3, self.tau
+
+
+class UnrolledADMM(ADMMBase):
+    def __init__(
+        self,
+        iters,
+        mu1,
+        mu2,
+        mu3,
+        tau,
+        psf_scale,
+        eps,
+        roi_top,
+        roi_left,
+        roi_height,
+        roi_width,
+    ):
+        super().__init__(
+            iters=iters,
+            psf_scale=psf_scale,
+            eps=eps,
+            roi_top=roi_top,
+            roi_left=roi_left,
+            roi_height=roi_height,
+            roi_width=roi_width,
+        )
+
+        self.mu1 = nn.Parameter(torch.full((iters,), log(mu1)))
+        self.mu2 = nn.Parameter(torch.full((iters,), log(mu2)))
+        self.mu3 = nn.Parameter(torch.full((iters,), log(mu3)))
+        self.tau = nn.Parameter(torch.full((iters,), log(tau)))
+
+    def get_params(self, i):
+        return (
+            self.mu1[i].exp(),
+            self.mu2[i].exp(),
+            self.mu3[i].exp(),
+            self.tau[i].exp(),
+        )

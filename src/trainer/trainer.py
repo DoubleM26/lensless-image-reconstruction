@@ -107,7 +107,7 @@ class Trainer(BaseTrainer):
                 name + "_prediction_roi",
                 self._to_image(batch["prediction"][i]),
             )
-            if log_full in batch:
+            if log_full and "reconstruction" in batch:
                 self.writer.add_image(
                     name + "_reconstruction_full",
                     self._to_image(batch["reconstruction"][i]),

@@ -1,1 +1,1 @@
-from src.loss.loss import Loss
+from src.loss.loss import Loss, MSELPIPSLoss

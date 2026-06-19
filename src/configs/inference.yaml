@@ -1,13 +1,26 @@
 defaults:
-  - model: baseline
-  - metrics: example
-  - datasets: example_eval # we do not want to run inference on training data
-  - dataloader: example
-  - transforms: example
+  - model: leadmm5_prepost
+  - transforms: empty
   - _self_
+
+metrics: null
+
+datasets:
+  custom:
+    _target_: src.datasets.CustomDirDataset
+    directory: data/custom
+
+dataloader:
+  _target_: torch.utils.data.DataLoader
+  batch_size: 1
+  num_workers: 0
+  pin_memory: false
+
 inferencer:
-  device_tensors: ["data_object", "labels"] # which tensors should be on device (ex. GPU)
-  device: auto # device name or "auto"
-  save_path: "example" # any name here, can be a dataset name
+  device_tensors: ["lensless", "psf"]
+  device: auto
+  save_path: reconstructions
   seed: 1
-  from_pretrained: "saved/model_best.pth" # path to the pretrained model
+  from_pretrained: null
+  output_key: prediction
+  compute_metrics: false

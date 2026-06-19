@@ -22,7 +22,6 @@ class DigiCamDataset(Dataset):
         lensless, lensed, mask_id = self.ds[item].values()
         mask = self.get_mask(mask_id)
 
-        # TODO: add psf cached
         lensed, lensless, psf = get_dataset_object(lensed, lensless, mask)
         psf = psf.squeeze(0)
         lensed_roi = get_roi(lensed)

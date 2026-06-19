@@ -1,0 +1,18 @@
+pred_dir: data/saved/reconstructions/custom
+target_dir: data/custom/lensed
+device: auto
+
+metrics:
+  - _target_: src.metrics.PSNRMetric
+    device: ${device}
+    data_range: 1.0
+    name: PSNR
+  - _target_: src.metrics.MSEMetric
+    name: MSE
+  - _target_: src.metrics.SSIMMetric
+    data_range: 1.0
+    name: SSIM
+  - _target_: src.metrics.LPIPSMetric
+    device: ${device}
+    net_type: vgg
+    name: LPIPS_VGG

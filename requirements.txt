@@ -1,6 +1,7 @@
 torch==2.2.0
 torchvision==0.17.0
 torchmetrics
+lpips
 numpy==1.26.4
 opencv-python==4.9.0.80
 tqdm
@@ -12,6 +13,7 @@ hydra-core
 waveprop @ git+https://github.com/ebezzam/waveprop.git
 slm_controller @ git+https://github.com/ebezzam/slm-controller.git
 datasets
+huggingface_hub
 
 black
 isort

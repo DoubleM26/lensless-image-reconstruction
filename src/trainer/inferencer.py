@@ -1,4 +1,6 @@
+import numpy as np
 import torch
+from PIL import Image
 from tqdm.auto import tqdm
 
 from src.metrics.tracker import MetricTracker
@@ -68,7 +70,8 @@ class Inferencer(BaseTrainer):
 
         # define metrics
         self.metrics = metrics
-        if self.metrics is not None:
+        self.compute_metrics = config.inferencer.get("compute_metrics", False)
+        if self.metrics is not None and self.compute_metrics:
             self.evaluation_metrics = MetricTracker(
                 *[m.name for m in self.metrics["inference"]],
                 writer=None,
@@ -126,31 +129,30 @@ class Inferencer(BaseTrainer):
             for met in self.metrics["inference"]:
                 metrics.update(met.name, met(**batch))
 
-        # Some saving logic. This is an example
-        # Use if you need to save predictions on disk
-
-        batch_size = batch["logits"].shape[0]
+        output_key = self.config.inferencer.get("output_key", "prediction")
+        predictions = batch[output_key]
+        batch_size = predictions.shape[0]
         current_id = batch_idx * batch_size
+        dataset_ids = getattr(self.evaluation_dataloaders[part].dataset, "ids", None)
 
         for i in range(batch_size):
-            # clone because of
-            # https://github.com/pytorch/pytorch/issues/1995
-            logits = batch["logits"][i].clone()
-            label = batch["labels"][i].clone()
-            pred_label = logits.argmax(dim=-1)
-
             output_id = current_id + i
-
-            output = {
-                "pred_label": pred_label,
-                "label": label,
-            }
+            image_id = (
+                dataset_ids[output_id] if dataset_ids is not None else str(output_id)
+            )
 
             if self.save_path is not None:
-                # you can use safetensors or other lib here
-                torch.save(output, self.save_path / part / f"output_{output_id}.pth")
+                self._save_img(
+                    predictions[i], self.save_path / part / f"{image_id}.png"
+                )
 
         return batch
+
+    def _save_img(self, tensor, path):
+        tensor = tensor.detach().cpu().clamp(0, 1)
+        image = tensor.permute(1, 2, 0).numpy()
+        image = (image * 255).round().astype(np.uint8)
+        Image.fromarray(image).save(path)
 
     def _inference_part(self, part, dataloader):
         """
@@ -166,7 +168,8 @@ class Inferencer(BaseTrainer):
         self.is_train = False
         self.model.eval()
 
-        self.evaluation_metrics.reset()
+        if self.evaluation_metrics is not None:
+            self.evaluation_metrics.reset()
 
         # create Save dir
         if self.save_path is not None:
@@ -185,4 +188,6 @@ class Inferencer(BaseTrainer):
                     metrics=self.evaluation_metrics,
                 )
 
-        return self.evaluation_metrics.result()
+        if self.evaluation_metrics is not None:
+            return self.evaluation_metrics.result()
+        return {}

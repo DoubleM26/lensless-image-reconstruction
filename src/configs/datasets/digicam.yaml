@@ -4,5 +4,5 @@ train:
   hf_repo: bezzam/DigiCam-Mirflickr-MultiMask-10K
 test:
   _target_: src.datasets.DigiCamDataset
-  split: test[:10]
+  split: test
   hf_repo: bezzam/DigiCam-Mirflickr-MultiMask-10K

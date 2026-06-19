@@ -2,7 +2,7 @@ defaults:
   - model: leadmm5_pre
   - writer: cometml
   - metrics: baseline
-  - datasets: digicam_cached_full
+  - datasets: digicam_full
   - dataloader: batch4
   - transforms: empty
   - _self_

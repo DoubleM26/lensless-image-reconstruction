@@ -18,6 +18,5 @@ roi_width: 266
 use_preprocessor: false
 use_postprocessor: true
 normalize_output: true
-learn_psf_scale: false
 pre_channels: null
 post_channels: [32, 64, 128, 256]

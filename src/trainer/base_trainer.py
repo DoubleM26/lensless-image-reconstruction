@@ -223,6 +223,7 @@ class BaseTrainer:
         """
         self.is_train = True
         self._current_epoch = epoch
+        self._set_criterion_epoch(epoch)
         self.model.train()
         self.train_metrics.reset()
         self.writer.set_step((epoch - 1) * self.epoch_len)
@@ -288,6 +289,7 @@ class BaseTrainer:
         """
         self.is_train = False
         self._current_epoch = epoch
+        self._set_criterion_epoch(epoch)
         self.model.eval()
         self.evaluation_metrics.reset()
         self.writer.set_step(epoch * self.epoch_len, part)
@@ -357,6 +359,10 @@ class BaseTrainer:
                 )
                 stop_process = True
         return best, stop_process, not_improved_count
+
+    def _set_criterion_epoch(self, epoch):
+        if hasattr(self.criterion, "set_epoch"):
+            self.criterion.set_epoch(epoch)
 
     def move_batch_to_device(self, batch):
         """
@@ -530,7 +536,7 @@ class BaseTrainer:
         """
         resume_path = str(resume_path)
         self.logger.info(f"Loading checkpoint: {resume_path} ...")
-        checkpoint = torch.load(resume_path, self.device)
+        checkpoint = torch.load(resume_path, self.device, weights_only=False)
         self.start_epoch = checkpoint["epoch"] + 1
         self.mnt_best = checkpoint["monitor_best"]
 
@@ -576,7 +582,7 @@ class BaseTrainer:
             self.logger.info(f"Loading model weights from: {pretrained_path} ...")
         else:
             print(f"Loading model weights from: {pretrained_path} ...")
-        checkpoint = torch.load(pretrained_path, self.device)
+        checkpoint = torch.load(pretrained_path, self.device, weights_only=False)
 
         if checkpoint.get("state_dict") is not None:
             self.model.load_state_dict(checkpoint["state_dict"])

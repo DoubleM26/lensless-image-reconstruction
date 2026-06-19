@@ -32,3 +32,23 @@ class MSELPIPSLoss(nn.Module):
             "mse_loss": mse_loss,
             "lpips_loss": lpips_loss,
         }
+
+
+class ScheduledMSELPIPSLoss(MSELPIPSLoss):
+    def __init__(
+        self,
+        initial_lpips_weight=1.0,
+        finetune_lpips_weight=0.1,
+        switch_epoch=10,
+        net_type="vgg",
+    ):
+        super().__init__(lpips_weight=initial_lpips_weight, net_type=net_type)
+        self.initial_lpips_weight = initial_lpips_weight
+        self.finetune_lpips_weight = finetune_lpips_weight
+        self.switch_epoch = switch_epoch
+
+    def set_epoch(self, epoch):
+        if epoch >= self.switch_epoch:
+            self.lpips_weight = self.finetune_lpips_weight
+        else:
+            self.lpips_weight = self.initial_lpips_weight

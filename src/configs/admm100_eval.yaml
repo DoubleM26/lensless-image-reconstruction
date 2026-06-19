@@ -1,0 +1,48 @@
+defaults:
+  - model: admm
+  - writer: cometml
+  - metrics: baseline
+  - datasets: digicam_full
+  - dataloader: batch4
+  - transforms: empty
+  - _self_
+
+model:
+  psf_scale: 1
+
+optimizer: null
+lr_scheduler: null
+
+loss_function:
+  _target_: src.loss.Loss
+
+trainer:
+  log_step: 1
+  n_epochs: 1
+  epoch_len: 1
+  device_tensors: ["lensless", "lensed", "lensed_roi", "psf"]
+  resume_from: null
+  device: cuda
+  override: false
+  monitor: "off"
+  save_period: 1
+  early_stop: 1
+  save_dir: "saved"
+  seed: 1
+  eval_only: true
+  skip_oom: true
+  image_logging:
+    enabled: true
+    train_enabled: false
+    eval_enabled: true
+    train_every_n_steps: 100
+    eval_every_n_epochs: 1
+    max_samples: 6
+    log_full_reconstruction: true
+
+writer:
+  project_name: "DL_project"
+  run_name: "admm100_eval"
+  mode: "online"
+  loss_names: ["loss"]
+  log_checkpoints: false

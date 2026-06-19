@@ -1,0 +1,58 @@
+defaults:
+  - model: leadmm5_post
+  - writer: cometml
+  - metrics: baseline
+  - datasets: digicam_full
+  - dataloader: batch4
+  - transforms: empty
+  - _self_
+
+optimizer:
+  _target_: torch.optim.Adam
+  lr: 1e-4
+
+model:
+  psf_scale: 1
+
+lr_scheduler:
+  _target_: torch.optim.lr_scheduler.MultiStepLR
+  milestones: [10000]
+  gamma: 0.3
+
+loss_function:
+  _target_: src.loss.ScheduledMSELPIPSLoss
+  initial_lpips_weight: 1.0
+  finetune_lpips_weight: 0.1
+  switch_epoch: 11
+  net_type: vgg
+
+trainer:
+  log_step: 50
+  n_epochs: 12
+  epoch_len: 1000
+  device_tensors: ["lensless", "lensed", "lensed_roi", "psf"]
+  resume_from: null
+  device: cuda
+  override: false
+  monitor: "max test_PSNR"
+  save_period: 1
+  early_stop: 12
+  save_dir: "saved"
+  seed: 1
+  eval_only: false
+  skip_oom: true
+  image_logging:
+    enabled: true
+    train_enabled: false
+    eval_enabled: true
+    train_every_n_steps: 100
+    eval_every_n_epochs: 1
+    max_samples: 6
+    log_full_reconstruction: true
+
+writer:
+  project_name: "DL_project"
+  run_name: "leadmm5_post_staged"
+  mode: "online"
+  loss_names: ["loss", "mse_loss", "lpips_loss"]
+  log_checkpoints: true
